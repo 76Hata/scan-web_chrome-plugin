@@ -27,7 +27,8 @@
     "git:private": "powershell -NoProfile -ExecutionPolicy Bypass -File ./scripts/git-mode.ps1 private",
     "git:status": "powershell -NoProfile -ExecutionPolicy Bypass -File ./scripts/git-mode.ps1 status",
     "git:push": "powershell -NoProfile -ExecutionPolicy Bypass -File ./scripts/git-push.ps1",
-    "git:sync-public": "powershell -NoProfile -ExecutionPolicy Bypass -File ./scripts/git-sync-public.ps1"
+    "git:sync-public": "powershell -NoProfile -ExecutionPolicy Bypass -File ./scripts/git-sync-public.ps1",
+    "git:create-remotes": "powershell -NoProfile -ExecutionPolicy Bypass -File ./scripts/git-create-remotes.ps1"
   },
   "dependencies": {
     "jspdf": "^4.2.1",

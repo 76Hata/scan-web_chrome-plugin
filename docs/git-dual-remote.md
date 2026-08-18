@@ -24,11 +24,12 @@ npm run git:sync-public  # private → main へ機密除外でファイル同期
 1. 普段は `npm run git:private` → 作業 → `git add` / `git commit` → `npm run git:push`
 2. GitHub に反映するとき: `npm run git:sync-public` → 内容確認 → `npm run git:push`
 
-## 初回セットアップ（認証）
+## 初回セットアップ（認証とリモート作成）
 
 ```bash
 gh auth login
 glab auth login
+npm run git:create-remotes
 ```
 
-その後、リモート作成スクリプトまたは手動で remote を追加します。
+これで GitHub 公開リポジトリ（`main`）と GitLab 非公開リポジトリ（`private`）が作成され、初回 push されます。
