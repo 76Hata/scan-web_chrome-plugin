@@ -41,11 +41,18 @@ function Apply-Gitignore([string]$sourceName) {
 }
 
 function Ensure-Branch([string]$branch) {
+  # Mode switch rewrites .gitignore; discard local drift so checkout can proceed.
+  if (Test-Path (Join-Path $Root '.gitignore')) {
+    git checkout -- .gitignore 2>$null | Out-Null
+  }
   git show-ref --verify --quiet "refs/heads/$branch"
   if ($LASTEXITCODE -eq 0) {
     git checkout $branch | Out-Host
   } else {
     git checkout -b $branch | Out-Host
+  }
+  if ($LASTEXITCODE -ne 0) {
+    Write-Error "Failed to checkout branch '$branch'"
   }
 }
 
