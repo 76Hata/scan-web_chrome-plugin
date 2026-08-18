@@ -40,3 +40,14 @@ npm run dev
 - 部分選択は、選択範囲がビューポートより大きい場合は見える範囲までになります（大きい範囲は「全体」を推奨）
 - 固定ヘッダー等は全体キャプチャ時に一時的に隠して継ぎ目を減らします
 - 全体キャプチャは Chrome の API 制限（秒間2回）により、長いページほど時間がかかります
+
+## Git（公開 / 非公開）
+
+GitHub（公開・`main`）と GitLab（非公開・`private`）を切り替えます。詳細は [docs/git-dual-remote.md](docs/git-dual-remote.md) を参照。
+
+```bash
+npm run git:private      # 非公開モード
+npm run git:public       # 公開モード
+npm run git:push         # 現在モードの remote へ push
+npm run git:sync-public  # private → main（機密除外）
+```
