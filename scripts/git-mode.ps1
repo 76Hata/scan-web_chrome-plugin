@@ -4,8 +4,11 @@
   Switch between public (GitHub) and private (GitLab) git modes.
 
 .DESCRIPTION
-  - public : strict .gitignore, branch `main`, remote `github`
-  - private: permissive .gitignore, branch `private`, remote `gitlab`
+  - public : branch `main`, remote `github`, strict .gitignore (committed on main)
+  - private: branch `private`, remote `gitlab`, permissive .gitignore (committed on private)
+
+  Each branch keeps its own .gitignore. Templates `.gitignore.public` / `.gitignore.private`
+  are the source of truth when you intentionally refresh with -NoCheckout.
 
   IMPORTANT: Never merge `private` into `main` without stripping secrets.
   Prefer `npm run git:sync-public` to copy safe changes onto `main`.
@@ -41,7 +44,6 @@ function Apply-Gitignore([string]$sourceName) {
 }
 
 function Ensure-Branch([string]$branch) {
-  # Mode switch rewrites .gitignore; discard local drift so checkout can proceed.
   if (Test-Path (Join-Path $Root '.gitignore')) {
     git checkout -- .gitignore 2>$null | Out-Null
   }
@@ -73,8 +75,9 @@ if (-not (Test-Path (Join-Path $Root '.git'))) {
 if ($Mode -eq 'public') {
   if (-not $NoCheckout) {
     Ensure-Branch 'main'
+  } else {
+    Apply-Gitignore '.gitignore.public'
   }
-  Apply-Gitignore '.gitignore.public'
   Write-ModeFile 'public'
   Write-Host ""
   Write-Host "Switched to PUBLIC mode (GitHub)."
@@ -87,11 +90,11 @@ if ($Mode -eq 'public') {
   exit 0
 }
 
-# private
 if (-not $NoCheckout) {
   Ensure-Branch 'private'
+} else {
+  Apply-Gitignore '.gitignore.private'
 }
-Apply-Gitignore '.gitignore.private'
 Write-ModeFile 'private'
 Write-Host ""
 Write-Host "Switched to PRIVATE mode (GitLab)."
