@@ -1,0 +1,54 @@
+{
+  "name": "scan-web_chrome-plugin",
+  "description": "指定URLのページを全体/部分キャプチャし、画像またはPDFで保存する Chrome 拡張機能",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "dev": "wxt",
+    "dev:firefox": "wxt -b firefox",
+    "build": "wxt build",
+    "build:firefox": "wxt build -b firefox",
+    "zip": "wxt zip",
+    "zip:firefox": "wxt zip -b firefox",
+    "type-check": "tsc --noEmit",
+    "lint": "eslint .",
+    "lint:fix": "eslint . --fix",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "validate": "npm run lint && npm run format:check && npm run type-check && npm run test",
+    "postinstall": "wxt prepare",
+    "git:public": "powershell -NoProfile -ExecutionPolicy Bypass -File ./scripts/git-mode.ps1 public",
+    "git:private": "powershell -NoProfile -ExecutionPolicy Bypass -File ./scripts/git-mode.ps1 private",
+    "git:status": "powershell -NoProfile -ExecutionPolicy Bypass -File ./scripts/git-mode.ps1 status",
+    "git:push": "powershell -NoProfile -ExecutionPolicy Bypass -File ./scripts/git-push.ps1",
+    "git:sync-public": "powershell -NoProfile -ExecutionPolicy Bypass -File ./scripts/git-sync-public.ps1"
+  },
+  "dependencies": {
+    "jspdf": "^4.2.1",
+    "react": "^19.2.4",
+    "react-dom": "^19.2.4",
+    "zod": "^4.4.3"
+  },
+  "devDependencies": {
+    "@eslint/js": "^9.33.0",
+    "@types/react": "^19.2.14",
+    "@types/react-dom": "^19.2.3",
+    "@wxt-dev/module-react": "^1.1.5",
+    "eslint": "^9.33.0",
+    "eslint-config-prettier": "^10.1.8",
+    "eslint-plugin-react-hooks": "^5.2.0",
+    "jsdom": "^26.1.0",
+    "prettier": "^3.6.2",
+    "typescript": "^5.9.3",
+    "typescript-eslint": "^8.39.1",
+    "vitest": "^3.2.4",
+    "web-ext": "^10.5.0",
+    "wxt": "^0.21.3"
+  }
+}

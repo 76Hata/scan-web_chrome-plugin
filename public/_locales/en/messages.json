@@ -1,0 +1,14 @@
+{
+  "extName": {
+    "message": "Scan Web",
+    "description": "Extension name shown in the browser and Chrome Web Store."
+  },
+  "extDescription": {
+    "message": "Open a URL and capture the full page or a selected area, then save as image or PDF (OCR-friendly quality).",
+    "description": "Short description shown in the browser and Chrome Web Store listing."
+  },
+  "extActionTitle": {
+    "message": "Scan Web",
+    "description": "Tooltip shown when hovering the toolbar action icon."
+  }
+}

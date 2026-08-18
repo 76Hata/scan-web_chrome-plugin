@@ -1,0 +1,14 @@
+{
+  "extName": {
+    "message": "Scan Web",
+    "description": "ブラウザおよび Chrome ウェブストアに表示される拡張機能名。"
+  },
+  "extDescription": {
+    "message": "指定URLのページを開き、全体または部分キャプチャを画像/PDFで保存します（OCR向け設定付き）。",
+    "description": "ブラウザおよび Chrome ウェブストアに表示される短い説明。"
+  },
+  "extActionTitle": {
+    "message": "Scan Web",
+    "description": "ツールバーのアイコンにマウスを乗せたときに表示されるツールチップ。"
+  }
+}
