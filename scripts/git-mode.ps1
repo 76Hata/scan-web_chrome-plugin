@@ -64,11 +64,11 @@ if (-not (Test-Path (Join-Path $Root '.git'))) {
 }
 
 if ($Mode -eq 'public') {
-  Apply-Gitignore '.gitignore.public'
-  Write-ModeFile 'public'
   if (-not $NoCheckout) {
     Ensure-Branch 'main'
   }
+  Apply-Gitignore '.gitignore.public'
+  Write-ModeFile 'public'
   Write-Host ""
   Write-Host "Switched to PUBLIC mode (GitHub)."
   Write-Host "  branch : main"
@@ -81,11 +81,11 @@ if ($Mode -eq 'public') {
 }
 
 # private
-Apply-Gitignore '.gitignore.private'
-Write-ModeFile 'private'
 if (-not $NoCheckout) {
   Ensure-Branch 'private'
 }
+Apply-Gitignore '.gitignore.private'
+Write-ModeFile 'private'
 Write-Host ""
 Write-Host "Switched to PRIVATE mode (GitLab)."
 Write-Host "  branch : private"
