@@ -1,7 +1,6 @@
-# === PRIVATE MODE (GitLab) ===
-# Generated from .gitignore.common only.
-# Allows .cursor/, .env, keys, etc. to be committed.
-# Switch with: npm run git:private
+# === PUBLIC MODE (GitHub) ===
+# Generated from .gitignore.common + public exclusions.
+# Switch with: npm run git:public
 
 # Logs
 logs
@@ -12,7 +11,7 @@ yarn-error.log*
 pnpm-debug.log*
 lerna-debug.log*
 
-# Dependencies & build (regenerable — still excluded)
+# Dependencies & build
 node_modules
 .output
 stats.html
@@ -37,3 +36,20 @@ web-ext.config.ts
 *.sw?
 Thumbs.db
 desktop.ini
+
+# --- Secrets & local-only (PUBLIC: must stay out of GitHub) ---
+.cursor/
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.pfx
+credentials.json
+service-account*.json
+id_rsa
+id_ed25519
+.npmrc
+.pypirc
+.netrc
+secrets/
