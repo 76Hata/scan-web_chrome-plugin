@@ -1,5 +1,7 @@
 # Scan Web Chrome プラグイン
 
+[Chrome web store (https://chromewebstore.google.com/detail/scan-web/)](https://chromewebstore.google.com/detail/scan-web/kaefbikliknolepamkpemagafbelopnp)
+
 指定した URL のページを開き、**全体**または**部分選択**でキャプチャし、画像 / PDF として保存する Chrome 拡張機能です。
 
 Manifest V3 / [WXT](https://wxt.dev/) + React + TypeScript。
