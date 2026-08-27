@@ -65,7 +65,6 @@ export const messageSchema = z.discriminatedUnion('type', [
   }),
   z.object({ type: z.literal('PREPARE_CAPTURE') }),
   z.object({ type: z.literal('RESTORE_CAPTURE') }),
-  z.object({ type: z.literal('GET_FIXED_CHROME') }),
 ]);
 
 export type ExtensionMessage = z.infer<typeof messageSchema>;

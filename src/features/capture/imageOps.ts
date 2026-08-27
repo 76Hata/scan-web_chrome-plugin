@@ -1,5 +1,4 @@
 import { i18nError } from '@/features/i18n/errors';
-import type { FixedChromeRegion } from './pageDom';
 
 type AnyCanvas = HTMLCanvasElement | OffscreenCanvas;
 type AnyContext = CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D;
@@ -59,8 +58,6 @@ export async function stitchVertical(
   totalWidth: number,
   totalHeight: number,
   devicePixelRatio: number,
-  fixedChrome: FixedChromeRegion[] = [],
-  chromeSourceDataUrl?: string,
 ): Promise<string> {
   const width = Math.ceil(totalWidth * devicePixelRatio);
   const height = Math.ceil(totalHeight * devicePixelRatio);
@@ -70,117 +67,14 @@ export async function stitchVertical(
   context.fillStyle = '#ffffff';
   context.fillRect(0, 0, width, height);
 
-  // 1) スクロール本体のみ結合（固定 UI は穴あけして除外）
   for (const slice of slices) {
     const bitmap = await loadImageBitmap(slice.dataUrl);
     const drawY = Math.round(slice.y * devicePixelRatio);
-    drawSliceExcludingChrome(context, bitmap, drawY, fixedChrome, devicePixelRatio, width);
+    context.drawImage(bitmap, 0, drawY);
     bitmap.close();
   }
 
-  // 2) 固定 UI を1回だけ重ねる（外観ショット優先、なければ先頭スライス）
-  if (fixedChrome.length > 0) {
-    const chromeUrl = chromeSourceDataUrl ?? slices[0]?.dataUrl;
-    if (chromeUrl !== undefined) {
-      const chromeBitmap = await loadImageBitmap(chromeUrl);
-      await paintFixedChromeOnce(
-        context,
-        chromeBitmap,
-        fixedChrome,
-        devicePixelRatio,
-        width,
-        height,
-      );
-      chromeBitmap.close();
-    }
-  }
-
   return canvasToDataUrl(canvas, 'image/png');
-}
-
-function drawSliceExcludingChrome(
-  context: AnyContext,
-  bitmap: ImageBitmap,
-  drawY: number,
-  chrome: FixedChromeRegion[],
-  dpr: number,
-  canvasWidth: number,
-): void {
-  if (chrome.length === 0) {
-    context.drawImage(bitmap, 0, drawY);
-    return;
-  }
-
-  context.save();
-  context.beginPath();
-  context.rect(0, drawY, canvasWidth, bitmap.height);
-  for (const region of chrome) {
-    const rx = Math.round(region.x * dpr);
-    const ry = drawY + Math.round(region.y * dpr);
-    const rw = Math.round(region.width * dpr);
-    const rh = Math.round(region.height * dpr);
-    context.rect(rx, ry, rw, rh);
-  }
-  context.clip('evenodd');
-  context.drawImage(bitmap, 0, drawY);
-  context.restore();
-}
-
-async function paintFixedChromeOnce(
-  context: AnyContext,
-  chromeBitmap: ImageBitmap,
-  chrome: FixedChromeRegion[],
-  dpr: number,
-  canvasWidth: number,
-  canvasHeight: number,
-): Promise<void> {
-  for (const region of chrome) {
-    const sx = Math.round(region.x * dpr);
-    const sy = Math.round(region.y * dpr);
-    const sw = Math.max(1, Math.round(region.width * dpr));
-    const sh = Math.max(1, Math.round(region.height * dpr));
-    if (sx >= canvasWidth || sy >= canvasHeight) {
-      continue;
-    }
-
-    // ビューポート上の位置に1回だけ描画（ページ先頭＝外観どおり）
-    // 下部バーはページ末尾に置く
-    const destY = region.kind === 'bottom' ? Math.max(0, canvasHeight - sh) : sy;
-    context.drawImage(chromeBitmap, sx, sy, sw, sh, sx, destY, sw, sh);
-
-    // 左右メニューは下方向を背景色で伸ばし、メニュー項目の重複を避ける
-    if (region.kind === 'side-left' || region.kind === 'side-right') {
-      const fillY = destY + sh;
-      if (fillY < canvasHeight) {
-        const fillColor = sampleFillColor(chromeBitmap, sx, sy, sw, sh);
-        context.fillStyle = fillColor;
-        context.fillRect(sx, fillY, sw, canvasHeight - fillY);
-      }
-    }
-  }
-}
-
-function sampleFillColor(
-  bitmap: ImageBitmap,
-  sx: number,
-  sy: number,
-  sw: number,
-  sh: number,
-): string {
-  const sampleCanvas = createCanvas(1, 1);
-  const sampleContext = get2dContext(sampleCanvas);
-  const px = Math.min(bitmap.width - 1, Math.max(0, sx + Math.floor(sw / 2)));
-  const py = Math.min(bitmap.height - 1, Math.max(0, sy + sh - 2));
-  sampleContext.drawImage(bitmap, px, py, 1, 1, 0, 0, 1, 1);
-  if (!('getImageData' in sampleContext)) {
-    return '#ffffff';
-  }
-  const data = sampleContext.getImageData(0, 0, 1, 1).data;
-  const r = data[0] ?? 255;
-  const g = data[1] ?? 255;
-  const b = data[2] ?? 255;
-  const a = (data[3] ?? 255) / 255;
-  return `rgba(${r}, ${g}, ${b}, ${a})`;
 }
 
 export type PageRect = { x: number; y: number; width: number; height: number };

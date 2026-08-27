@@ -1,5 +1,4 @@
 import {
-  collectFixedChrome,
   getPageMetrics,
   preparePageForCapture,
   restorePageAfterCapture,
@@ -516,8 +515,6 @@ export default defineContentScript({
         case 'RESTORE_CAPTURE':
           restorePageAfterCapture();
           return Promise.resolve({ ok: true });
-        case 'GET_FIXED_CHROME':
-          return Promise.resolve(collectFixedChrome());
         case 'CAPTURE_REGION':
           return startRegionSelection().then(() => ({ ok: true }));
         default:

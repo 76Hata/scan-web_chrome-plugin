@@ -57,45 +57,26 @@ export async function captureFullPage(tabId: number): Promise<string> {
     throw i18nError('error.noWindow');
   }
 
+  await sendToTab(tabId, { type: 'PREPARE_CAPTURE' });
   const metrics = await sendToTab<PageMetrics>(tabId, { type: 'GET_PAGE_METRICS' });
   const originalX = metrics.scrollX;
   const originalY = metrics.scrollY;
 
-  // 先頭で固定 UI の外観を1枚確保（非表示前）
-  await sendToTab(tabId, { type: 'SCROLL_TO', x: 0, y: 0 });
-  await sleep(180);
-  const fixedChrome = await sendToTab<
-    Array<{
-      x: number;
-      y: number;
-      width: number;
-      height: number;
-      kind: 'side-left' | 'side-right' | 'top' | 'bottom' | 'other';
-    }>
-  >(tabId, { type: 'GET_FIXED_CHROME' });
-  let chromeSourceDataUrl: string | undefined;
-  let lastCaptureAt = 0;
-  if (fixedChrome.length > 0) {
-    const chromeShot = await captureVisible(tab.windowId, lastCaptureAt);
-    lastCaptureAt = chromeShot.capturedAt;
-    chromeSourceDataUrl = chromeShot.dataUrl;
-  }
-
   const overlap = 40;
   const step = Math.max(1, metrics.viewportHeight - overlap);
   const slices: Array<{ dataUrl: string; y: number }> = [];
+  let lastCaptureAt = 0;
 
   try {
     for (let y = 0; y < metrics.scrollHeight; y += step) {
       const targetY = Math.min(y, Math.max(0, metrics.scrollHeight - metrics.viewportHeight));
       await sendToTab(tabId, { type: 'SCROLL_TO', x: 0, y: targetY });
-      // コンテンツ結合用に固定 UI を一時非表示（外観は chrome ショットから合成）
+      // スクロール後に固定/追従ヘッダを再検出して隠す
       await sendToTab(tabId, { type: 'PREPARE_CAPTURE' });
       await sleep(180);
       const captured = await captureVisible(tab.windowId, lastCaptureAt);
       lastCaptureAt = captured.capturedAt;
       slices.push({ dataUrl: captured.dataUrl, y: targetY });
-      await sendToTab(tabId, { type: 'RESTORE_CAPTURE' });
       if (targetY + metrics.viewportHeight >= metrics.scrollHeight) {
         break;
       }
@@ -106,8 +87,6 @@ export async function captureFullPage(tabId: number): Promise<string> {
       metrics.viewportWidth,
       metrics.scrollHeight,
       metrics.devicePixelRatio,
-      fixedChrome,
-      chromeSourceDataUrl,
     );
 
     const id = createCaptureId();

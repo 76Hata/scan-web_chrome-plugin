@@ -1,9 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import {
-  mergeChromeRegions,
-  shouldHideForCapture,
-  type FixedChromeRegion,
-} from '../src/features/capture/pageDom';
+import { shouldHideForCapture } from '../src/features/capture/pageDom';
 
 function mockRect(
   element: HTMLElement,
@@ -19,7 +15,7 @@ function mockRect(
 }
 
 describe('shouldHideForCapture', () => {
-  it('左の高い固定メニューは隠さない判定', () => {
+  it('左の高い固定メニューは隠さない', () => {
     Object.defineProperty(window, 'innerWidth', { value: 1280, configurable: true });
     Object.defineProperty(window, 'innerHeight', { value: 800, configurable: true });
 
@@ -32,7 +28,7 @@ describe('shouldHideForCapture', () => {
     nav.remove();
   });
 
-  it('上端の広い固定ヘッダは隠す判定', () => {
+  it('上端の広い固定ヘッダは隠す', () => {
     Object.defineProperty(window, 'innerWidth', { value: 1280, configurable: true });
     Object.defineProperty(window, 'innerHeight', { value: 800, configurable: true });
 
@@ -53,17 +49,5 @@ describe('shouldHideForCapture', () => {
 
     expect(shouldHideForCapture(div)).toBe(false);
     div.remove();
-  });
-});
-
-describe('mergeChromeRegions', () => {
-  it('小さい領域が親に含まれる場合は落とす', () => {
-    const regions: FixedChromeRegion[] = [
-      { x: 0, y: 0, width: 240, height: 800, kind: 'side-left' },
-      { x: 8, y: 20, width: 200, height: 40, kind: 'other' },
-    ];
-    const merged = mergeChromeRegions(regions);
-    expect(merged).toHaveLength(1);
-    expect(merged[0]?.kind).toBe('side-left');
   });
 });

@@ -25,16 +25,8 @@ export async function scrollToPosition(x: number, y: number): Promise<void> {
   await new Promise((resolve) => setTimeout(resolve, 160));
 }
 
-export type FixedChromeKind = 'side-left' | 'side-right' | 'top' | 'bottom' | 'other';
-
-/** ビューポート座標の固定／追従 UI */
-export type FixedChromeRegion = {
-  x: number;
-  y: number;
-  width: number;
-  height: number;
-  kind: FixedChromeKind;
-};
+const HIDDEN_STYLE_ID = 'scanweb-capture-hide-fixed';
+const HIDDEN_ATTR = 'data-scanweb-hidden';
 
 function isFloatingOverlay(element: HTMLElement): boolean {
   const style = getComputedStyle(element);
@@ -48,7 +40,6 @@ function isFloatingOverlay(element: HTMLElement): boolean {
     return false;
   }
 
-  // ほぼ透明なものは無視
   if (Number.parseFloat(style.opacity) < 0.05) {
     return false;
   }
@@ -59,109 +50,37 @@ function isFloatingOverlay(element: HTMLElement): boolean {
   return true;
 }
 
-function classifyChrome(rect: DOMRect, vw: number, vh: number): FixedChromeKind {
-  const isTall = rect.height >= vh * 0.45;
-  const isNarrowerThanHalf = rect.width < vw * 0.55;
-  const hugsLeft = rect.left <= 16;
-  const hugsRight = rect.right >= vw - 16;
-  if (isTall && isNarrowerThanHalf && hugsLeft) {
-    return 'side-left';
-  }
-  if (isTall && isNarrowerThanHalf && hugsRight) {
-    return 'side-right';
-  }
-
-  const isWide = rect.width >= vw * 0.35;
-  const isShort = rect.height < vh * 0.4;
-  if (rect.top <= 16 && isShort && isWide) {
-    return 'top';
-  }
-  if (rect.bottom >= vh - 16 && isShort && isWide) {
-    return 'bottom';
-  }
-  return 'other';
-}
-
-/** 現在のビューポート上の fixed/sticky 領域を収集する */
-export function collectFixedChrome(): FixedChromeRegion[] {
-  const vw = window.innerWidth;
-  const vh = window.innerHeight;
-  if (vw < 1 || vh < 1) {
-    return [];
-  }
-
-  const regions: FixedChromeRegion[] = [];
-  const candidates = document.querySelectorAll<HTMLElement>('body *');
-  for (const element of candidates) {
-    if (!isFloatingOverlay(element)) {
-      continue;
-    }
-    const rect = element.getBoundingClientRect();
-    // ビューポート外は除外
-    if (rect.right <= 0 || rect.bottom <= 0 || rect.left >= vw || rect.top >= vh) {
-      continue;
-    }
-    const x = Math.max(0, rect.left);
-    const y = Math.max(0, rect.top);
-    const right = Math.min(vw, rect.right);
-    const bottom = Math.min(vh, rect.bottom);
-    const width = right - x;
-    const height = bottom - y;
-    if (width < 2 || height < 2) {
-      continue;
-    }
-    regions.push({
-      x,
-      y,
-      width,
-      height,
-      kind: classifyChrome(rect, vw, vh),
-    });
-  }
-
-  return mergeChromeRegions(regions);
-}
-
-/** 包含関係のある領域をまとめ、描画穴を減らす */
-export function mergeChromeRegions(regions: FixedChromeRegion[]): FixedChromeRegion[] {
-  if (regions.length <= 1) {
-    return regions;
-  }
-
-  const sorted = [...regions].sort(
-    (a, b) => b.width * b.height - a.width * a.height || a.x - b.x || a.y - b.y,
-  );
-  const kept: FixedChromeRegion[] = [];
-  for (const region of sorted) {
-    const contained = kept.some(
-      (parent) =>
-        region.x >= parent.x - 1 &&
-        region.y >= parent.y - 1 &&
-        region.x + region.width <= parent.x + parent.width + 1 &&
-        region.y + region.height <= parent.y + parent.height + 1,
-    );
-    if (!contained) {
-      kept.push(region);
-    }
-  }
-  return kept;
-}
-
 /**
- * @deprecated 結合時に固定 UI を合成する方式へ移行。互換のため残す。
- * 上／下バーのみ true（単体テスト用）。
+ * 縦スクロール結合の継ぎ目になる上／下の固定バーだけ隠す対象か。
+ * （左メニュー合成は副作用が大きいため行わない）
  */
 export function shouldHideForCapture(element: HTMLElement): boolean {
   if (!isFloatingOverlay(element)) {
     return false;
   }
-  const rect = element.getBoundingClientRect();
-  const kind = classifyChrome(rect, window.innerWidth, window.innerHeight);
-  return kind === 'top' || kind === 'bottom';
-}
 
-const HIDDEN_STYLE_ID = 'scanweb-capture-hide-fixed';
-const HIDDEN_ATTR = 'data-scanweb-hidden';
+  const rect = element.getBoundingClientRect();
+  const vh = window.innerHeight;
+  const vw = window.innerWidth;
+  if (vh < 1 || vw < 1) {
+    return false;
+  }
+
+  // 左右の高いパネルは本文レイアウトを崩しやすいので触らない
+  const isTall = rect.height >= vh * 0.45;
+  const hugsLeft = rect.left <= 16;
+  const hugsRight = rect.right >= vw - 16;
+  const isNarrowerThanHalf = rect.width < vw * 0.55;
+  if (isTall && isNarrowerThanHalf && (hugsLeft || hugsRight)) {
+    return false;
+  }
+
+  const isWide = rect.width >= vw * 0.35;
+  const isShort = rect.height < vh * 0.4;
+  const isTopBar = rect.top <= 16 && isShort && isWide;
+  const isBottomBar = rect.bottom >= vh - 16 && isShort && isWide;
+  return isTopBar || isBottomBar;
+}
 
 function hideElement(element: HTMLElement): void {
   if (element.hasAttribute(HIDDEN_ATTR)) {
@@ -170,15 +89,11 @@ function hideElement(element: HTMLElement): void {
   element.setAttribute(HIDDEN_ATTR, '1');
   element.setAttribute('data-scanweb-prev-visibility', element.style.visibility);
   element.setAttribute('data-scanweb-prev-opacity', element.style.opacity);
-  // display:none はレイアウトを崩すので使わない（fixed 以外の sticky 対策）
+  // display:none はレイアウトを崩すので使わない
   element.style.setProperty('visibility', 'hidden', 'important');
   element.style.setProperty('opacity', '0', 'important');
 }
 
-/**
- * コンテンツタイル用: 固定 UI を非表示にして継ぎ目・重複を防ぐ。
- * 外観用の固定 UI は別ショットから合成する。
- */
 export function preparePageForCapture(): void {
   if (document.getElementById(HIDDEN_STYLE_ID) === null) {
     const style = document.createElement('style');
@@ -195,7 +110,7 @@ export function preparePageForCapture(): void {
 
   const candidates = document.querySelectorAll<HTMLElement>('body *');
   for (const element of candidates) {
-    if (isFloatingOverlay(element)) {
+    if (shouldHideForCapture(element)) {
       hideElement(element);
     }
   }

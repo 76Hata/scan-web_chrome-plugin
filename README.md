@@ -5,7 +5,7 @@
 指定した URL のページを開き、**全体**または**部分選択**でキャプチャし、画像 / PDF として保存する Chrome 拡張機能です。
 
 Manifest V3 / [WXT](https://wxt.dev/) + React + TypeScript。  
-**バージョン: 1.0.1**
+**バージョン: 1.0.2**
 
 ## できること
 
@@ -29,7 +29,7 @@ npm run dev
 
 手動読み込み: `chrome://extensions` → デベロッパーモード → `.output/chrome-mv3` を読み込む
 
-配布 ZIP: `npm run zip` → `.output/scan-webchrome-plugin-1.0.1-chrome.zip`
+配布 ZIP: `npm run zip` → `.output/scan-webchrome-plugin-1.0.2-chrome.zip`
 
 ## 主なコマンド
 
@@ -45,7 +45,7 @@ npm run dev
 - `chrome://` や Chrome Web Store など一部ページはキャプチャできません
 - 部分選択は画面外までドラッグ可能です（端に寄せる／ホイールでスクロール）。大きい範囲は結合キャプチャします
 - `Ctrl` 要素選択はブロック相当の要素のみ対象です（`span` / `label` / リンクテキスト等は親ブロックへ辿ります）
-- 全体キャプチャは固定メニュー／ヘッダを1回だけ合成し、スクロール部分と結合します（重複しません）
+- 全体キャプチャ時、上／下の固定バーだけ一時的に隠して継ぎ目を減らします（左メニューの特殊合成は行いません）
 - 全体キャプチャは Chrome の API 制限（秒間2回）により、長いページほど時間がかかります
 
 ## Git（公開 / 非公開）
