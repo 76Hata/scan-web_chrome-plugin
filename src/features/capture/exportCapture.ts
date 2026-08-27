@@ -124,17 +124,7 @@ function createSliceCanvas(
   }
   context.fillStyle = '#ffffff';
   context.fillRect(0, 0, canvas.width, canvas.height);
-  context.drawImage(
-    source,
-    0,
-    sourceY,
-    source.width,
-    sliceHeight,
-    0,
-    0,
-    source.width,
-    sliceHeight,
-  );
+  context.drawImage(source, 0, sourceY, source.width, sliceHeight, 0, 0, source.width, sliceHeight);
   return canvas;
 }
 
@@ -212,7 +202,12 @@ async function saveWithDownloads(
   }
 }
 
-async function saveBlob(blob: Blob, fileName: string, mime: string, prefs: SavePrefs): Promise<void> {
+async function saveBlob(
+  blob: Blob,
+  fileName: string,
+  mime: string,
+  prefs: SavePrefs,
+): Promise<void> {
   if (prefs.destinationMode === 'ask') {
     try {
       await saveWithFilePicker(blob, fileName, mime);

@@ -77,6 +77,89 @@ export async function stitchVertical(
   return canvasToDataUrl(canvas, 'image/png');
 }
 
+export type PageRect = { x: number; y: number; width: number; height: number };
+
+/** ビューポートと選択範囲の交差を、キャプチャ画像内の src と結果画像内の dest に変換する */
+export function intersectionInViewport(
+  scrollX: number,
+  scrollY: number,
+  viewportWidth: number,
+  viewportHeight: number,
+  region: PageRect,
+): {
+  srcX: number;
+  srcY: number;
+  width: number;
+  height: number;
+  destX: number;
+  destY: number;
+} | null {
+  const left = Math.max(region.x, scrollX);
+  const top = Math.max(region.y, scrollY);
+  const right = Math.min(region.x + region.width, scrollX + viewportWidth);
+  const bottom = Math.min(region.y + region.height, scrollY + viewportHeight);
+  const width = right - left;
+  const height = bottom - top;
+  if (width <= 0 || height <= 0) {
+    return null;
+  }
+  return {
+    srcX: left - scrollX,
+    srcY: top - scrollY,
+    width,
+    height,
+    destX: left - region.x,
+    destY: top - region.y,
+  };
+}
+
+export async function composeRegionFromTiles(
+  tiles: Array<{ dataUrl: string; scrollX: number; scrollY: number }>,
+  region: PageRect,
+  viewportWidth: number,
+  viewportHeight: number,
+  devicePixelRatio: number,
+): Promise<{ dataUrl: string; width: number; height: number }> {
+  const width = Math.max(1, Math.round(region.width * devicePixelRatio));
+  const height = Math.max(1, Math.round(region.height * devicePixelRatio));
+  const canvas = createCanvas(width, height);
+  const context = get2dContext(canvas);
+  context.fillStyle = '#ffffff';
+  context.fillRect(0, 0, width, height);
+
+  for (const tile of tiles) {
+    const hit = intersectionInViewport(
+      tile.scrollX,
+      tile.scrollY,
+      viewportWidth,
+      viewportHeight,
+      region,
+    );
+    if (hit === null) {
+      continue;
+    }
+    const bitmap = await loadImageBitmap(tile.dataUrl);
+    context.drawImage(
+      bitmap,
+      Math.round(hit.srcX * devicePixelRatio),
+      Math.round(hit.srcY * devicePixelRatio),
+      Math.round(hit.width * devicePixelRatio),
+      Math.round(hit.height * devicePixelRatio),
+      Math.round(hit.destX * devicePixelRatio),
+      Math.round(hit.destY * devicePixelRatio),
+      Math.round(hit.width * devicePixelRatio),
+      Math.round(hit.height * devicePixelRatio),
+    );
+    bitmap.close();
+  }
+
+  return {
+    dataUrl: await canvasToDataUrl(canvas, 'image/png'),
+    width,
+    height,
+  };
+}
+
 export async function cropImage(
   dataUrl: string,
   rect: { x: number; y: number; width: number; height: number },

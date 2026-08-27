@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { QUALITY_PRESETS, type SavePrefs } from '@/features/capture/constants';
+import { DEFAULT_SAVE_PREFS, QUALITY_PRESETS, type SavePrefs } from '@/features/capture/constants';
 import {
   buildDefaultFileName,
   estimateLabel,
@@ -33,18 +33,17 @@ export function App() {
   const { locale, ready, setLocale, t } = useI18n();
   const [record, setRecord] = useState<CaptureRecord | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [format, setFormat] = useState<ExportFormat>('jpeg');
-  const [preset, setPreset] = useState<QualityPreset>('balanced');
   const [fileName, setFileName] = useState('');
   const [status, setStatus] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
-  const [savePrefs, setSavePrefs] = useState<SavePrefs>({
-    destinationMode: 'ask',
-    downloadsSubdir: 'ScanWeb',
-  });
+  const [prefsReady, setPrefsReady] = useState(false);
+  const [savePrefs, setSavePrefs] = useState<SavePrefs>(DEFAULT_SAVE_PREFS);
 
   useEffect(() => {
-    void loadSavePrefs().then(setSavePrefs);
+    void loadSavePrefs().then((prefs) => {
+      setSavePrefs(prefs);
+      setPrefsReady(true);
+    });
 
     const id = getCaptureIdFromUrl();
     if (id === null) {
@@ -80,6 +79,14 @@ export function App() {
     await saveSavePrefs(next);
   };
 
+  const setFormat = (format: ExportFormat): void => {
+    void updateSavePrefs({ ...savePrefs, format });
+  };
+
+  const setPreset = (preset: QualityPreset): void => {
+    void updateSavePrefs({ ...savePrefs, preset });
+  };
+
   const resolveError = (value: string | null): string | null => {
     if (value === null) {
       return null;
@@ -105,8 +112,8 @@ export function App() {
     try {
       await saveSavePrefs(savePrefs);
       const result = await exportCapture(record.imageDataUrl, {
-        format,
-        preset,
+        format: savePrefs.format,
+        preset: savePrefs.preset,
         fileName,
         savePrefs,
       });
@@ -122,61 +129,36 @@ export function App() {
     }
   };
 
-  const displayError = resolveError(error);
-
-  if (error !== null && record === null) {
-    return (
-      <main className="page">
-        <div className="toolbar-lang">
-          <select
-            value={locale}
-            disabled={!ready}
-            onChange={(event) => void setLocale(event.target.value as Locale)}
-            aria-label={t('preview.language')}
-          >
-            <option value="ja">日本語</option>
-            <option value="en">English</option>
-          </select>
-        </div>
-        <p className="error" role="alert">
-          {displayError}
-        </p>
-      </main>
-    );
+  if (!ready || !prefsReady) {
+    return <main className="preview">{t('preview.loading')}</main>;
   }
 
-  if (record === null || !ready) {
-    return (
-      <main className="page">
-        <p>{t('preview.loading')}</p>
-      </main>
-    );
+  if (error !== null && record === null) {
+    return <main className="preview error">{resolveError(error)}</main>;
+  }
+
+  if (record === null) {
+    return <main className="preview">{t('preview.loading')}</main>;
   }
 
   return (
-    <main className="page">
+    <main className="preview">
       <header className="header">
-        <div className="header-row">
-          <div>
-            <h1>{t('preview.title')}</h1>
-            <p>
-              {record.title || t('preview.untitled')} /{' '}
-              {record.mode === 'full' ? t('preview.modeFull') : t('preview.modeRegion')} /{' '}
-              {record.width}×{record.height}px
-            </p>
-          </div>
-          <label className="lang">
-            <span className="sr-only">{t('preview.language')}</span>
-            <select
-              value={locale}
-              onChange={(event) => void setLocale(event.target.value as Locale)}
-              aria-label={t('preview.language')}
-            >
-              <option value="ja">日本語</option>
-              <option value="en">English</option>
-            </select>
-          </label>
+        <div>
+          <h1>{t('preview.title')}</h1>
+          <p className="meta">
+            {record.title || t('preview.untitled')}
+            {' · '}
+            {record.mode === 'full' ? t('preview.modeFull') : t('preview.modeRegion')}
+          </p>
         </div>
+        <label className="lang">
+          {t('preview.language')}
+          <select value={locale} onChange={(event) => void setLocale(event.target.value as Locale)}>
+            <option value="en">English</option>
+            <option value="ja">日本語</option>
+          </select>
+        </label>
       </header>
 
       <section className="layout">
@@ -191,7 +173,7 @@ export function App() {
               <input
                 type="radio"
                 name="format"
-                checked={format === 'jpeg'}
+                checked={savePrefs.format === 'jpeg'}
                 onChange={() => setFormat('jpeg')}
               />
               {t('preview.formatJpeg')}
@@ -200,7 +182,7 @@ export function App() {
               <input
                 type="radio"
                 name="format"
-                checked={format === 'png'}
+                checked={savePrefs.format === 'png'}
                 onChange={() => setFormat('png')}
               />
               {t('preview.formatPng')}
@@ -209,7 +191,7 @@ export function App() {
               <input
                 type="radio"
                 name="format"
-                checked={format === 'pdf'}
+                checked={savePrefs.format === 'pdf'}
                 onChange={() => setFormat('pdf')}
               />
               {t('preview.formatPdf')}
@@ -223,7 +205,7 @@ export function App() {
                 <input
                   type="radio"
                   name="preset"
-                  checked={preset === key}
+                  checked={savePrefs.preset === key}
                   onChange={() => setPreset(key)}
                 />
                 <span>
@@ -271,7 +253,12 @@ export function App() {
                   onChange={(event) =>
                     setSavePrefs({ ...savePrefs, downloadsSubdir: event.target.value })
                   }
-                  onBlur={() => void saveSavePrefs(savePrefs)}
+                  onBlur={(event) =>
+                    void saveSavePrefs({
+                      ...savePrefs,
+                      downloadsSubdir: event.target.value,
+                    })
+                  }
                 />
               </label>
             ) : null}
@@ -282,17 +269,12 @@ export function App() {
             <input value={fileName} onChange={(event) => setFileName(event.target.value)} />
           </label>
 
-          <button type="button" className="save" disabled={saving} onClick={() => void onSave()}>
+          <button type="button" className="primary" disabled={saving} onClick={() => void onSave()}>
             {saving ? t('preview.saving') : t('preview.save')}
           </button>
 
-          {status !== null ? <p className="info">{status}</p> : null}
-          {displayError !== null ? (
-            <p className="error" role="alert">
-              {displayError}
-            </p>
-          ) : null}
-
+          {status !== null ? <p className="ok">{status}</p> : null}
+          {error !== null ? <p className="err">{resolveError(error)}</p> : null}
           <p className="hint">{t('preview.hint')}</p>
         </aside>
       </section>

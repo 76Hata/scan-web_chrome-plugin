@@ -1,9 +1,4 @@
-import {
-  detectDefaultLocale,
-  isLocale,
-  LOCALE_STORAGE_KEY,
-  type Locale,
-} from './messages';
+import { detectDefaultLocale, isLocale, LOCALE_STORAGE_KEY, type Locale } from './messages';
 
 export async function loadLocale(): Promise<Locale> {
   const result = await browser.storage.local.get(LOCALE_STORAGE_KEY);

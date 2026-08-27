@@ -2,7 +2,7 @@
   "name": "scan-web_chrome-plugin",
   "description": "指定URLのページを全体/部分キャプチャし、画像またはPDFで保存する Chrome 拡張機能",
   "private": true,
-  "version": "0.1.0",
+  "version": "1.0.0",
   "type": "module",
   "engines": {
     "node": ">=22"

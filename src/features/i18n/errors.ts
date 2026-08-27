@@ -14,7 +14,10 @@ export function parseI18nErrorKey(message: string): MessageKey | null {
   return message.slice(ERROR_PREFIX.length) as MessageKey;
 }
 
-export async function translateThrownError(error: unknown, fallbackKey: MessageKey): Promise<string> {
+export async function translateThrownError(
+  error: unknown,
+  fallbackKey: MessageKey,
+): Promise<string> {
   const locale = await loadLocale();
   if (error instanceof Error) {
     const key = parseI18nErrorKey(error.message);

@@ -3,3 +3,4 @@ node_modules
 .wxt
 coverage
 package-lock.json
+.serena

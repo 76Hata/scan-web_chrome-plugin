@@ -15,7 +15,7 @@ export const messages = {
     'popup.waitingSelection': '選択待機…',
     'popup.opened': 'URLを開きました',
     'popup.capturingFull': '全体をキャプチャしています…',
-    'popup.selectRegionHint': 'ページ上で範囲をドラッグ選択してください',
+    'popup.selectRegionHint': 'ドラッグ選択、または Ctrl＋要素ハイライト→右クリックでスキャン',
     'popup.failed': '処理に失敗しました',
     'popup.language': '言語',
 
@@ -56,7 +56,10 @@ export const messages = {
     'quality.ocr.label': 'OCR向け',
     'quality.ocr.description': '文字認識向け。やや大きめ',
 
-    'content.regionHint': 'ドラッグで範囲を選択（Escでキャンセル）',
+    'content.regionHint':
+      'ドラッグで範囲を選択。端寄せ／ホイールでスクロール可。Ctrlで要素選択（Escでキャンセル）',
+    'content.regionHintElement':
+      'Ctrl中: ブロック要素のみハイライト → 右クリックでスキャン（テキスト／ラベル等は対象外）',
 
     'error.noActiveTab': 'アクティブなタブが見つかりません',
     'error.emptyUrl': 'URLを入力してください',
@@ -83,7 +86,7 @@ export const messages = {
     'popup.waitingSelection': 'Waiting…',
     'popup.opened': 'URL opened',
     'popup.capturingFull': 'Capturing the full page…',
-    'popup.selectRegionHint': 'Drag on the page to select an area',
+    'popup.selectRegionHint': 'Drag to select, or Ctrl + highlight element → right-click to scan',
     'popup.failed': 'Something went wrong',
     'popup.language': 'Language',
 
@@ -123,7 +126,10 @@ export const messages = {
     'quality.ocr.label': 'OCR-friendly',
     'quality.ocr.description': 'Better for text recognition',
 
-    'content.regionHint': 'Drag to select an area (Esc to cancel)',
+    'content.regionHint':
+      'Drag to select. Scroll via edges/wheel. Hold Ctrl to pick an element (Esc to cancel)',
+    'content.regionHintElement':
+      'Ctrl: highlight block elements only → right-click to scan (text/labels excluded)',
 
     'error.noActiveTab': 'No active tab found',
     'error.emptyUrl': 'Please enter a URL',
@@ -146,11 +152,7 @@ export function detectDefaultLocale(): Locale {
   return 'en';
 }
 
-export function t(
-  key: MessageKey,
-  locale: Locale,
-  vars?: Record<string, string | number>,
-): string {
+export function t(key: MessageKey, locale: Locale, vars?: Record<string, string | number>): string {
   let text: string = messages[locale][key] ?? messages.ja[key] ?? key;
   if (vars !== undefined) {
     for (const [name, value] of Object.entries(vars)) {

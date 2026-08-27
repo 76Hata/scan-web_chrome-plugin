@@ -1,5 +1,5 @@
 import { i18nError } from '@/features/i18n/errors';
-import { cropImage, stitchVertical } from './imageOps';
+import { composeRegionFromTiles, stitchVertical } from './imageOps';
 import type { PageMetrics, RegionRect } from './schema';
 import { saveCapture } from './storage';
 
@@ -33,7 +33,10 @@ function getCaptureIntervalMs(): number {
   return Math.ceil(1000 / Math.max(1, maxPerSecond)) + 50;
 }
 
-async function captureVisible(windowId: number, lastCaptureAt: number): Promise<{
+async function captureVisible(
+  windowId: number,
+  lastCaptureAt: number,
+): Promise<{
   dataUrl: string;
   capturedAt: number;
 }> {
@@ -106,6 +109,10 @@ export async function captureFullPage(tabId: number): Promise<string> {
   }
 }
 
+function clamp(value: number, min: number, max: number): number {
+  return Math.min(max, Math.max(min, value));
+}
+
 export async function captureRegion(tabId: number, rect: RegionRect): Promise<string> {
   await ensureContentScript(tabId);
   const tab = await browser.tabs.get(tabId);
@@ -117,29 +124,67 @@ export async function captureRegion(tabId: number, rect: RegionRect): Promise<st
   const originalX = metrics.scrollX;
   const originalY = metrics.scrollY;
 
+  const region = {
+    x: clamp(rect.x, 0, metrics.scrollWidth),
+    y: clamp(rect.y, 0, metrics.scrollHeight),
+    width: Math.max(
+      1,
+      Math.min(rect.width, metrics.scrollWidth - clamp(rect.x, 0, metrics.scrollWidth)),
+    ),
+    height: Math.max(
+      1,
+      Math.min(rect.height, metrics.scrollHeight - clamp(rect.y, 0, metrics.scrollHeight)),
+    ),
+  };
+
+  if (region.width < 1 || region.height < 1) {
+    throw i18nError('error.invalidRegion');
+  }
+
+  const overlap = 40;
+  const stepX = Math.max(1, metrics.viewportWidth - overlap);
+  const stepY = Math.max(1, metrics.viewportHeight - overlap);
+  const maxScrollX = Math.max(0, metrics.scrollWidth - metrics.viewportWidth);
+  const maxScrollY = Math.max(0, metrics.scrollHeight - metrics.viewportHeight);
+  const tiles: Array<{ dataUrl: string; scrollX: number; scrollY: number }> = [];
+  let lastCaptureAt = 0;
+
   try {
-    const targetX = Math.max(0, rect.x);
-    const targetY = Math.max(0, rect.y);
-    await sendToTab(tabId, { type: 'SCROLL_TO', x: targetX, y: targetY });
-    await sendToTab(tabId, { type: 'PREPARE_CAPTURE' });
-    await sleep(180);
+    for (let y = region.y; y < region.y + region.height; y += stepY) {
+      for (let x = region.x; x < region.x + region.width; x += stepX) {
+        const scrollX = clamp(x, 0, maxScrollX);
+        const scrollY = clamp(y, 0, maxScrollY);
+        await sendToTab(tabId, { type: 'SCROLL_TO', x: scrollX, y: scrollY });
+        await sendToTab(tabId, { type: 'PREPARE_CAPTURE' });
+        await sleep(180);
 
-    const after = await sendToTab<PageMetrics>(tabId, { type: 'GET_PAGE_METRICS' });
-    const captured = await captureVisible(tab.windowId, 0);
-    const dataUrl = captured.dataUrl;
+        const after = await sendToTab<PageMetrics>(tabId, { type: 'GET_PAGE_METRICS' });
+        const captured = await captureVisible(tab.windowId, lastCaptureAt);
+        lastCaptureAt = captured.capturedAt;
+        tiles.push({
+          dataUrl: captured.dataUrl,
+          scrollX: after.scrollX,
+          scrollY: after.scrollY,
+        });
 
-    const cropRect = {
-      x: rect.x - after.scrollX,
-      y: rect.y - after.scrollY,
-      width: Math.min(rect.width, after.viewportWidth),
-      height: Math.min(rect.height, after.viewportHeight),
-    };
-
-    if (cropRect.width <= 0 || cropRect.height <= 0) {
-      throw i18nError('error.invalidRegion');
+        if (scrollX + metrics.viewportWidth >= region.x + region.width) {
+          break;
+        }
+      }
+      const lastY = clamp(y, 0, maxScrollY);
+      if (lastY + metrics.viewportHeight >= region.y + region.height) {
+        break;
+      }
     }
 
-    const cropped = await cropImage(dataUrl, cropRect, after.devicePixelRatio);
+    const composed = await composeRegionFromTiles(
+      tiles,
+      region,
+      metrics.viewportWidth,
+      metrics.viewportHeight,
+      metrics.devicePixelRatio,
+    );
+
     const id = createCaptureId();
     await saveCapture({
       id,
@@ -148,9 +193,9 @@ export async function captureRegion(tabId: number, rect: RegionRect): Promise<st
       title: tab.title ?? '',
       capturedAt: new Date().toISOString(),
       mode: 'region',
-      width: cropped.width,
-      height: cropped.height,
-      imageDataUrl: cropped.dataUrl,
+      width: composed.width,
+      height: composed.height,
+      imageDataUrl: composed.dataUrl,
     });
     return id;
   } finally {
