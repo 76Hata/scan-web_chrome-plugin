@@ -19,6 +19,9 @@ web-ext.config.ts
 # Local git mode marker (never commit)
 .git-mode
 
+# Local AI / tool caches (never commit)
+.serena/
+
 # Editor / OS
 .vscode/*
 !.vscode/extensions.json

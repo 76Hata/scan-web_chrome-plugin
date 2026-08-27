@@ -24,6 +24,7 @@ function Test-SecretPath([string]$path) {
   if ($n -match '(^|/)\.(npmrc|pypirc|netrc)$') { return $true }
   if ($n -match '(^|/)secrets(/|$)') { return $true }
   if ($n -match '(^|/)\.git-mode$') { return $true }
+  if ($n -match '(^|/)\.serena(/|$)') { return $true }
   return $false
 }
 
@@ -71,7 +72,7 @@ foreach ($f in $mainFiles) {
 }
 
 # Hard guarantee: no secrets on index
-git rm -r --cached --ignore-unmatch -- .cursor .env credentials.json secrets 2>$null | Out-Null
+git rm -r --cached --ignore-unmatch -- .cursor .serena .env credentials.json secrets 2>$null | Out-Null
 git rm --cached --ignore-unmatch -- *.pem *.key *.pfx .npmrc .pypirc .netrc 2>$null | Out-Null
 
 & "$PSScriptRoot\git-mode.ps1" -Mode public -NoCheckout

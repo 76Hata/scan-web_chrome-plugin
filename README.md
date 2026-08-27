@@ -1,6 +1,6 @@
 # Scan Web Chrome プラグイン
 
-[Chrome web store (https://chromewebstore.google.com/detail/scan-web/)](https://chromewebstore.google.com/detail/scan-web/kaefbikliknolepamkpemagafbelopnp)
+[Chrome Web Store](https://chromewebstore.google.com/detail/scan-web/kaefbikliknolepamkpemagafbelopnp)
 
 指定した URL のページを開き、**全体**または**部分選択**でキャプチャし、画像 / PDF として保存する Chrome 拡張機能です。
 
@@ -29,7 +29,7 @@ npm run dev
 
 手動読み込み: `chrome://extensions` → デベロッパーモード → `.output/chrome-mv3` を読み込む
 
-配布 ZIP: `npm run zip` → `.output/chrome-mv3.zip`
+配布 ZIP: `npm run zip` → `.output/scan-webchrome-plugin-1.0.0-chrome.zip`
 
 ## 主なコマンド
 
