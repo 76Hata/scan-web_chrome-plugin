@@ -5,7 +5,7 @@
 指定した URL のページを開き、**全体**または**部分選択**でキャプチャし、画像 / PDF として保存する Chrome 拡張機能です。
 
 Manifest V3 / [WXT](https://wxt.dev/) + React + TypeScript。  
-**バージョン: 1.0.2**
+**バージョン: 1.1.0**
 
 ## できること
 
@@ -29,7 +29,7 @@ npm run dev
 
 手動読み込み: `chrome://extensions` → デベロッパーモード → `.output/chrome-mv3` を読み込む
 
-配布 ZIP: `npm run zip` → `.output/scan-webchrome-plugin-1.0.2-chrome.zip`
+配布 ZIP: `npm run zip` → `.output/scan-webchrome-plugin-1.1.0-chrome.zip`
 
 ## 主なコマンド
 

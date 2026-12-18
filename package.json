@@ -2,7 +2,7 @@
   "name": "scan-web_chrome-plugin",
   "description": "指定URLのページを全体/部分キャプチャし、画像またはPDFで保存する Chrome 拡張機能",
   "private": true,
-  "version": "1.0.2",
+  "version": "1.1.0",
   "type": "module",
   "engines": {
     "node": ">=22"
@@ -11,6 +11,7 @@
     "dev": "wxt",
     "dev:firefox": "wxt -b firefox",
     "build": "wxt build",
+    "build:diagnostics": "wxt build --mode diagnostics",
     "build:firefox": "wxt build -b firefox",
     "zip": "wxt zip",
     "zip:firefox": "wxt zip -b firefox",
@@ -31,6 +32,7 @@
     "git:create-remotes": "powershell -NoProfile -ExecutionPolicy Bypass -File ./scripts/git-create-remotes.ps1"
   },
   "dependencies": {
+    "fflate": "^0.8.3",
     "jspdf": "^4.2.1",
     "react": "^19.2.4",
     "react-dom": "^19.2.4",

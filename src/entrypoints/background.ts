@@ -2,6 +2,7 @@ import { captureFullPage, captureRegion, openPreviewTab } from '@/features/captu
 import { LAST_URL_STORAGE_KEY } from '@/features/capture/constants';
 import { getCapture } from '@/features/capture/storage';
 import { messageSchema } from '@/features/capture/schema';
+import { conversationFingerprint } from '@/features/diagnostics/target';
 import { i18nError } from '@/features/i18n/errors';
 
 function isRestrictedUrl(url: string | undefined): boolean {
@@ -84,7 +85,35 @@ async function startRegionCapture(): Promise<{ ok: true }> {
 }
 
 export default defineBackground(() => {
-  browser.runtime.onMessage.addListener((message: unknown) => {
+  browser.runtime.onMessage.addListener((message: unknown, sender) => {
+    if (
+      import.meta.env.CHROME &&
+      typeof message === 'object' &&
+      message !== null &&
+      'type' in message &&
+      message.type === 'REGION_SCROLL_SELECTED' &&
+      'token' in message &&
+      typeof message.token === 'string' &&
+      /^[0-9a-f]{32}$/.test(message.token)
+    ) {
+      // The content script sends this message when the user confirms the selection, so the
+      // preview is bound to the tab as it is at that moment: its id and its current URL. The
+      // preview stops when the tab URL later differs from this one. `sender.url` is not used: it
+      // keeps the URL the document was loaded with and does not follow history.pushState or
+      // hash changes.
+      const { tab, frameId } = sender;
+      const token = message.token;
+      const url = tab?.url;
+      if (tab?.id === undefined || !tab.active || frameId !== 0 || !url || isRestrictedUrl(url))
+        return;
+      return conversationFingerprint(url).then((fingerprint) =>
+        browser.tabs.create({
+          windowId: tab.windowId,
+          active: false,
+          url: browser.runtime.getURL('/preview.html') + `#${tab.id}:${fingerprint}:${token}`,
+        }),
+      );
+    }
     const parsed = messageSchema.safeParse(message);
     if (!parsed.success) {
       return;

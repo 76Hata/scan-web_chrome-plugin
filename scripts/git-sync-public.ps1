@@ -22,6 +22,7 @@ function Test-SecretPath([string]$path) {
   if ($n -match '\.(pem|key|pfx)$') { return $true }
   if ($n -match '(^|/)(credentials|service-account.*)\.json$') { return $true }
   if ($n -match '(^|/)\.(npmrc|pypirc|netrc)$') { return $true }
+  if ($n -match '^docs/change-dossiers/' -or $n -match '(^|/)(id_rsa|id_ed25519)$') { return $true }
   if ($n -match '(^|/)secrets(/|$)') { return $true }
   if ($n -match '(^|/)\.git-mode$') { return $true }
   if ($n -match '(^|/)\.serena(/|$)') { return $true }
@@ -79,7 +80,7 @@ git rm --cached --ignore-unmatch -- *.pem *.key *.pfx .npmrc .pypirc .netrc 2>$n
 git add -A
 git rm -r --cached --ignore-unmatch -- .cursor 2>$null | Out-Null
 
-$trackedSecrets = git ls-files -- '.cursor' '.env' '*.pem' 'credentials.json' 'secrets'
+$trackedSecrets = git ls-files | Where-Object { Test-SecretPath $_ }
 if ($trackedSecrets) {
   Write-Error "Refusing to commit; secrets still tracked:`n$trackedSecrets"
 }

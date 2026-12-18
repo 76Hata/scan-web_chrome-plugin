@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="ja">
+  <head>
+    <meta charset="UTF-8" />
+    <title>ScanWeb スクロール診断</title>
+  </head>
+  <body>
+    <main>
+      <h1>ChatGPT スクロール診断</h1>
+      <p>会話を先頭から末尾まで自動でスクロールします。終了後は元の位置への復元を確認します。</p>
+      <p>実行中は会話タブを表示したまま、スクロール・画面遷移・キャプチャを控えてください。</p>
+      <p>最大約8分で計測を打ち切ります。このタブで結果を確認し、JSON を保存できます。</p>
+      <p id="target"></p>
+      <button type="button" id="start" disabled>診断を開始</button>
+      <button type="button" id="save" disabled>JSON を保存</button>
+      <p id="status" role="status"></p>
+    </main>
+    <script type="module" src="./main.ts"></script>
+  </body>
+</html>

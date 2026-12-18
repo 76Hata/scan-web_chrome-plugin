@@ -1,0 +1,118 @@
+<!doctype html>
+<html lang="ja">
+  <head>
+    <meta charset="UTF-8" />
+    <title>ChatGPT 全体撮影 | ScanWeb</title>
+    <style>
+      body {
+        margin: 0;
+        font-family: sans-serif;
+      }
+      main {
+        max-width: 960px;
+        margin: 0 auto;
+        padding: 16px;
+      }
+      .export-panel {
+        display: grid;
+        gap: 12px;
+        margin: 12px 0;
+        padding: 12px;
+        border: 1px solid #ccc;
+      }
+      .export-panel fieldset {
+        border: 1px solid #ddd;
+        margin: 0;
+      }
+      .preview-pane {
+        background: #f5f6f8;
+        text-align: center;
+        overflow: auto;
+        max-height: 65vh;
+      }
+      .preview-pane img {
+        display: block;
+        max-width: 100%;
+        height: auto;
+        margin: auto;
+      }
+      .preview-nav {
+        display: flex;
+        justify-content: center;
+        align-items: center;
+        gap: 16px;
+        padding: 8px;
+      }
+      label.inline {
+        display: inline-flex;
+        gap: 6px;
+        align-items: center;
+        margin-right: 12px;
+      }
+      #png-format-wrap[hidden] {
+        display: none;
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>ChatGPT 全体撮影（PoC）</h1>
+      <p id="target"></p>
+      <p id="capture-instructions">
+        撮影中は会話タブを表示したままにしてください。会話タブで Esc を押すと中断できます。
+      </p>
+      <button id="start" disabled>撮影を開始</button>
+      <button id="stop" disabled>中断</button>
+
+      <section class="export-panel" aria-label="保存設定">
+        <p id="preview-summary">プレビューは撮影後に表示されます。</p>
+        <div id="preview-gallery" hidden>
+          <div id="preview-pane" class="preview-pane"></div>
+          <div class="preview-nav">
+            <button id="preview-prev" type="button" aria-label="前の画像">◀</button>
+            <span id="preview-counter" aria-live="polite"></span>
+            <button id="preview-next" type="button" aria-label="次の画像">▶</button>
+          </div>
+        </div>
+
+        <fieldset>
+          <legend>保存形式</legend>
+          <label class="inline"
+            ><input type="radio" name="file-format" value="png" checked />PNG</label
+          >
+          <label class="inline"><input type="radio" name="file-format" value="pdf" />PDF</label>
+        </fieldset>
+
+        <div id="png-format-wrap">
+          <label for="png-format">PNGの出力形式</label>
+          <select id="png-format" disabled>
+            <option value="split">分割PNG</option>
+            <option value="merged">結合PNG</option>
+            <option value="both">両方</option>
+          </select>
+        </div>
+
+        <fieldset>
+          <legend>解像度 / 品質</legend>
+          <label class="inline"
+            ><input type="radio" name="quality" value="compact" />コンパクト</label
+          >
+          <label class="inline"
+            ><input type="radio" name="quality" value="balanced" checked />バランス</label
+          >
+          <label class="inline"><input type="radio" name="quality" value="ocr" />OCR向け</label>
+        </fieldset>
+
+        <p id="destination-hint"></p>
+        <button id="save" disabled>保存する</button>
+        <button id="json" disabled>結果 JSON を保存</button>
+        <button id="discard" disabled>一時保存した PNG を破棄</button>
+      </section>
+
+      <p id="status" role="status"></p>
+      <p id="save-status" role="status"></p>
+      <pre id="result"></pre>
+    </main>
+    <script type="module" src="./main.ts"></script>
+  </body>
+</html>

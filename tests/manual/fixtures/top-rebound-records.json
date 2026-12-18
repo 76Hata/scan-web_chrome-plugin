@@ -1,0 +1,27 @@
+{
+  "v5-real": {
+    "source": "Values from the real ChatGPT run of agent v5 (scanweb-scroll-capture(3).json), as quoted in the request of 2026-12-12. The JSON file itself was not received.",
+    "agentVersion": 5,
+    "stopReason": "top_scroll_rebounded",
+    "elapsedSec": 20.6,
+    "attempts": 95,
+    "rebounds": 11,
+    "frames": 0,
+    "startScrollTop": 75586,
+    "jumpTop": 0,
+    "reboundTop": 70994.7,
+    "reboundAfterMs": 680,
+    "domChanges": "many mutations and resizes"
+  },
+  "v7-real": {
+    "source": "Phenomena of the real ChatGPT runs of v7 (agent v6) named in the request of 2026-12-12. No numbers or JSON file were received; the replay uses the v5 geometry.",
+    "agentVersion": 6,
+    "stopReason": "top_scroll_rebounded",
+    "phenomena": [
+      "rebound after the direct jump",
+      "rebounds while climbing in steps",
+      "height change followed by a late position write",
+      "top reached for a moment, then sent back to the end"
+    ]
+  }
+}

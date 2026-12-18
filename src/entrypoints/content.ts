@@ -5,6 +5,11 @@ import {
   scrollToPosition,
 } from '@/features/capture/pageDom';
 import { messageSchema, type RegionRect } from '@/features/capture/schema';
+import {
+  isVerticalRegion,
+  offerRegion,
+  outerVerticalRegion,
+} from '@/features/scrollCapture/regionTarget';
 import { loadLocale } from '@/features/i18n/localeStore';
 import { t } from '@/features/i18n/messages';
 
@@ -12,6 +17,7 @@ const OVERLAY_ROOT_ID = 'scanweb-region-overlay-root';
 const HINT_ID = 'scanweb-region-hint';
 const EDGE_PX = 48;
 const AUTO_SCROLL_PX = 28;
+const REGION_SCROLL = import.meta.env.CHROME;
 
 function removeOverlay(): void {
   document.getElementById(OVERLAY_ROOT_ID)?.remove();
@@ -88,6 +94,7 @@ function isExcludedTag(el: Element): boolean {
 function resolveBlockTarget(el: Element | null): Element | null {
   let current: Element | null = el;
   while (current !== null && current !== document.documentElement && current !== document.body) {
+    if (REGION_SCROLL && isVerticalRegion(current)) return current;
     if (!isOurUi(current) && !isExcludedTag(current) && isBlockLike(current)) {
       const rect = current.getBoundingClientRect();
       if (rect.width >= 2 && rect.height >= 2) {
@@ -127,9 +134,12 @@ function clientRectToPageRect(rect: DOMRect): RegionRect {
   };
 }
 
+let cancelSelection: (() => void) | undefined;
+
 async function startRegionSelection(): Promise<void> {
-  removeOverlay();
   const locale = await loadLocale();
+  cancelSelection?.();
+  removeOverlay();
 
   document.documentElement.style.setProperty('overflow-anchor', 'none');
   if (document.body) {
@@ -181,13 +191,19 @@ async function startRegionSelection(): Promise<void> {
   let dragging = false;
   let elementPickMode = false;
   let hoveredElement: Element | null = null;
+  let widenedFrom: Element | null = null;
+  let widenedTo: Element | null = null;
   let lastClientX = 0;
   let lastClientY = 0;
   let autoScrollRaf: number | null = null;
 
   const updateHint = (): void => {
     hint.textContent = elementPickMode
-      ? t('content.regionHintElement', locale)
+      ? REGION_SCROLL && isVerticalRegion(hoveredElement)
+        ? locale === 'ja'
+          ? '内部スクロール全体を撮影 · 右クリックで開始 · Shiftで外側を選択'
+          : 'Capture scrollable content · Right-click to start · Shift to select the outer region'
+        : t('content.regionHintElement', locale)
       : t('content.regionHint', locale);
   };
   updateHint();
@@ -212,14 +228,16 @@ async function startRegionSelection(): Promise<void> {
 
   const paintElementSelection = (el: Element | null): void => {
     hoveredElement = el;
+    if (REGION_SCROLL) updateHint();
     if (el === null) {
       selection.style.display = 'none';
       return;
     }
     const rect = el.getBoundingClientRect();
     selection.style.display = 'block';
-    selection.style.borderColor = '#2563eb';
-    selection.style.background = 'rgba(37, 99, 235, 0.2)';
+    const internal = REGION_SCROLL && isVerticalRegion(el);
+    selection.style.borderColor = internal ? '#a21caf' : '#2563eb';
+    selection.style.background = internal ? 'rgba(162, 28, 175, 0.2)' : 'rgba(37, 99, 235, 0.2)';
     selection.style.left = `${rect.left}px`;
     selection.style.top = `${rect.top}px`;
     selection.style.width = `${rect.width}px`;
@@ -254,6 +272,7 @@ async function startRegionSelection(): Promise<void> {
     }
     elementPickMode = false;
     hoveredElement = null;
+    if (REGION_SCROLL) widenedFrom = widenedTo = null;
     root.style.pointerEvents = 'auto';
     root.style.cursor = 'crosshair';
     root.style.background = 'rgba(15, 23, 42, 0.12)';
@@ -267,7 +286,9 @@ async function startRegionSelection(): Promise<void> {
     if (!elementPickMode) {
       return;
     }
-    paintElementSelection(pickElementAt(lastClientX, lastClientY));
+    const base = pickElementAt(lastClientX, lastClientY);
+    if (REGION_SCROLL && base !== widenedFrom) widenedFrom = widenedTo = null;
+    paintElementSelection((REGION_SCROLL && widenedTo) || base);
   };
 
   const stopAutoScroll = (): void => {
@@ -336,6 +357,7 @@ async function startRegionSelection(): Promise<void> {
   };
 
   const cleanup = (): void => {
+    cancelSelection = undefined;
     stopAutoScroll();
     window.removeEventListener('keydown', onKeyDown, true);
     window.removeEventListener('keyup', onKeyUp, true);
@@ -356,6 +378,14 @@ async function startRegionSelection(): Promise<void> {
     }
     if (event.key === 'Control' || event.ctrlKey) {
       enterElementPickMode();
+    }
+    if (REGION_SCROLL && event.ctrlKey && event.key === 'Shift' && !event.repeat) {
+      const outer = outerVerticalRegion(hoveredElement);
+      if (outer) {
+        widenedFrom ??= pickElementAt(lastClientX, lastClientY);
+        widenedTo = outer;
+        paintElementSelection(outer);
+      }
     }
   };
 
@@ -448,7 +478,17 @@ async function startRegionSelection(): Promise<void> {
     event.stopPropagation();
     lastClientX = event.clientX;
     lastClientY = event.clientY;
+    if (REGION_SCROLL) refreshElementUnderCursor();
     const el = hoveredElement ?? pickElementAt(event.clientX, event.clientY);
+    if (REGION_SCROLL && el instanceof HTMLElement && isVerticalRegion(el)) {
+      const token = Array.from(crypto.getRandomValues(new Uint8Array(16)), (n) =>
+        n.toString(16).padStart(2, '0'),
+      ).join('');
+      offerRegion(el, token);
+      cleanup();
+      void browser.runtime.sendMessage({ type: 'REGION_SCROLL_SELECTED', token }).catch(() => {});
+      return;
+    }
     if (el === null) {
       return;
     }
@@ -482,6 +522,7 @@ async function startRegionSelection(): Promise<void> {
     paintDragSelection();
   });
 
+  cancelSelection = cleanup;
   window.addEventListener('keydown', onKeyDown, true);
   window.addEventListener('keyup', onKeyUp, true);
   window.addEventListener('mousemove', onMouseMove, true);

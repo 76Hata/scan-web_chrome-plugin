@@ -1,47 +1,159 @@
 import { i18nError } from '@/features/i18n/errors';
 import { jsPDF } from 'jspdf';
 import { QUALITY_PRESETS, type SavePrefs } from './constants';
+import { fixedPageRows, planPageRows, type BreakWindow, type PageRows } from './pageBreaks';
+import { drawPdfHeader } from './pdfHeader';
 import { buildDownloadFilename, loadSavePrefs } from './savePrefs';
 import type { ExportFormat, QualityPreset } from './schema';
 
-/** PDF仕様 / jsPDF の上限。これを超えると無言で切り詰められる */
-export const PDF_MAX_DIMENSION_PT = 14_400;
-/** 余裕を持たせた実効上限 */
-export const PDF_SAFE_MAX_DIMENSION_PT = 14_000;
+/** PDF の用紙寸法と上下の余白（pt）。画像は左右の余白なしで用紙幅いっぱいに置く。 */
+export type PdfPaper = {
+  readonly width: number;
+  readonly height: number;
+  /** 上下それぞれの余白。画像は上端からこの距離に置き、下端からもこの距離以上空ける。 */
+  readonly marginY: number;
+};
+
+/** 10mm（pt）。 */
+export const PDF_MARGIN_Y_PT = (10 * 72) / 25.4;
+
+/** A4 縦（210×297mm、jsPDF の 'a4' と同じ値）。上下に 10mm の余白、内容の高さは 277mm。 */
+export const A4_PORTRAIT_PT: PdfPaper = { width: 595.28, height: 841.89, marginY: PDF_MARGIN_Y_PT };
 
 export interface ExportOptions {
   format: ExportFormat;
   preset: QualityPreset;
   fileName: string;
   savePrefs?: SavePrefs;
+  /** Tab title captured with the image. Printed in the PDF header. */
+  title?: string;
 }
 
 export interface PdfSlicePlan {
+  /** 用紙の幅。画像はこの幅いっぱいに置く。 */
   pageWidthPt: number;
+  /** 用紙の高さ。全ページ共通。 */
+  pageHeightPt: number;
+  /** 用紙の上端から画像の上端まで。 */
+  marginTopPt: number;
+  /** 画像を置ける高さ（用紙の高さから上下の余白を除いた高さ）。 */
+  contentHeightPt: number;
+  /** ソース1画素あたりの pt。 */
   scale: number;
+  /** 1ページに載せるソースの行数（最終ページは残りの行数）。内容の高さに収まる最大の行数。 */
   sliceHeightSrc: number;
   pageCount: number;
 }
 
-/** 長い画像を PDF 複数ページに割るための計算 */
+export type PdfPageCanvasSpan = {
+  /** First source row of the page (natural pixels). */
+  top: number;
+  /** Source rows on the page. */
+  rows: number;
+  /** Rows of the page in the scaled export raster. */
+  outHeight: number;
+};
+
+/** Page canvases for a scaled export, with a peak-pixel budget vs a full-height canvas. */
+export type PdfPageCanvasBudget = {
+  outWidth: number;
+  outHeight: number;
+  pageWidthPt: number;
+  pageHeightPt: number;
+  /** Distance from the top edge of the paper to the top of the page image. */
+  marginTopPt: number;
+  /** Height available to the page image between the top and bottom margins. */
+  contentHeightPt: number;
+  /** Points per source pixel. */
+  scale: number;
+  pages: PdfPageCanvasSpan[];
+  peakPagePixels: number;
+  fullExportPixels: number;
+};
+
+/**
+ * 画像を用紙幅に合わせて縦横比のまま拡縮し、上下の余白を除いた内容の高さに収まる行数ごとに
+ * 改ページする計算。1ページの行数は「行数 × scale ≤ 内容の高さ」を満たす最大の整数。
+ */
 export function planPdfSlices(
   sourceWidth: number,
   sourceHeight: number,
-  maxDimensionPt = PDF_SAFE_MAX_DIMENSION_PT,
+  paper: PdfPaper = A4_PORTRAIT_PT,
 ): PdfSlicePlan {
   const width = Math.max(1, sourceWidth);
   const height = Math.max(1, sourceHeight);
-  const pageWidthPt = Math.min(width, maxDimensionPt);
-  const scale = pageWidthPt / width;
-  const sliceHeightSrc = Math.max(1, Math.floor(maxDimensionPt / scale));
+  const scale = paper.width / width;
+  const contentHeightPt = paper.height - 2 * paper.marginY;
+  const sliceHeightSrc = Math.max(1, Math.floor((contentHeightPt * width) / paper.width));
   const pageCount = Math.max(1, Math.ceil(height / sliceHeightSrc));
 
   return {
-    pageWidthPt,
+    pageWidthPt: paper.width,
+    pageHeightPt: paper.height,
+    marginTopPt: paper.marginY,
+    contentHeightPt,
     scale,
     sliceHeightSrc,
     pageCount,
   };
+}
+
+/**
+ * Plans page-sized PDF canvases for a natural-size source after quality scaling. `pages` are
+ * the source rows of each page (fixed breaks when omitted). A page's rows in the scaled raster
+ * run between its rounded top and bottom edges, so consecutive pages share their edge.
+ * Peak page pixels stay at most one page; fullExportPixels is the avoided full-height canvas.
+ */
+export function planPdfPageCanvases(
+  naturalWidth: number,
+  naturalHeight: number,
+  qualityScale = 1,
+  pages?: readonly PageRows[],
+): PdfPageCanvasBudget {
+  const width = Math.max(1, naturalWidth);
+  const height = Math.max(1, naturalHeight);
+  const outWidth = Math.max(1, Math.round(width * qualityScale));
+  const outHeight = Math.max(1, Math.round(height * qualityScale));
+  const plan = planPdfSlices(width, height);
+  const yScale = outHeight / height;
+  const spans: PdfPageCanvasSpan[] = [];
+  let peakPagePixels = 0;
+  for (const page of pages ?? fixedPageRows(height, plan.sliceHeightSrc)) {
+    const outTop = Math.round(page.top * yScale);
+    const outBottom = Math.round((page.top + page.height) * yScale);
+    spans.push({ top: page.top, rows: page.height, outHeight: outBottom - outTop });
+    peakPagePixels = Math.max(peakPagePixels, outWidth * Math.max(1, outBottom - outTop));
+  }
+  return {
+    outWidth,
+    outHeight,
+    pageWidthPt: plan.pageWidthPt,
+    pageHeightPt: plan.pageHeightPt,
+    marginTopPt: plan.marginTopPt,
+    contentHeightPt: plan.contentHeightPt,
+    scale: plan.scale,
+    pages: spans,
+    peakPagePixels,
+    fullExportPixels: outWidth * outHeight,
+  };
+}
+
+/** RGBA pixels of the source rows of a break window, through a canvas of the window's size. */
+function readSourceRows(source: CanvasImageSource, width: number, window: BreakWindow) {
+  const canvas = document.createElement('canvas');
+  canvas.width = width;
+  canvas.height = window.rows;
+  try {
+    const context = canvas.getContext('2d', { willReadFrequently: true });
+    if (context === null) {
+      throw i18nError('error.canvas');
+    }
+    context.drawImage(source, 0, window.top, width, window.rows, 0, 0, width, window.rows);
+    return context.getImageData(0, 0, width, window.rows).data;
+  } finally {
+    canvas.width = 0;
+    canvas.height = 0;
+  }
 }
 
 async function loadHtmlImage(dataUrl: string): Promise<HTMLImageElement> {
@@ -73,17 +185,7 @@ async function renderForExport(
   context.drawImage(image, 0, 0, canvas.width, canvas.height);
 
   if (settings.grayscale) {
-    const imageData = context.getImageData(0, 0, canvas.width, canvas.height);
-    const data = imageData.data;
-    for (let i = 0; i < data.length; i += 4) {
-      const gray = Math.round(
-        0.299 * (data[i] ?? 0) + 0.587 * (data[i + 1] ?? 0) + 0.114 * (data[i + 2] ?? 0),
-      );
-      data[i] = gray;
-      data[i + 1] = gray;
-      data[i + 2] = gray;
-    }
-    context.putImageData(imageData, 0, 0);
+    applyGrayscale(context, canvas.width, canvas.height);
   }
 
   return { canvas };
@@ -110,55 +212,128 @@ function ensureExtension(fileName: string, extension: string): string {
   return `${cleaned}.${extension}`;
 }
 
-function createSliceCanvas(
-  source: HTMLCanvasElement,
-  sourceY: number,
-  sliceHeight: number,
-): HTMLCanvasElement {
-  const canvas = document.createElement('canvas');
-  canvas.width = source.width;
-  canvas.height = sliceHeight;
-  const context = canvas.getContext('2d');
-  if (context === null) {
-    throw i18nError('error.canvas');
+export type PdfFromDrawableResult = {
+  blob: Blob;
+  pageCount: number;
+  coveredRows: number;
+  peakPagePixels: number;
+  fullExportPixels: number;
+};
+
+export function applyGrayscale(
+  context: CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D,
+  width: number,
+  height: number,
+): void {
+  const imageData = context.getImageData(0, 0, width, height);
+  const data = imageData.data;
+  for (let i = 0; i < data.length; i += 4) {
+    const gray = Math.round(
+      0.299 * (data[i] ?? 0) + 0.587 * (data[i + 1] ?? 0) + 0.114 * (data[i + 2] ?? 0),
+    );
+    data[i] = gray;
+    data[i + 1] = gray;
+    data[i + 2] = gray;
   }
-  context.fillStyle = '#ffffff';
-  context.fillRect(0, 0, canvas.width, canvas.height);
-  context.drawImage(source, 0, sourceY, source.width, sliceHeight, 0, 0, source.width, sliceHeight);
-  return canvas;
+  context.putImageData(imageData, 0, 0);
 }
 
-/** 長いキャプチャを複数ページの PDF に変換（14400pt 制限対策） */
-export function buildPdfFromCanvas(source: HTMLCanvasElement, jpegQuality: number): Blob {
-  const plan = planPdfSlices(source.width, source.height);
+/**
+ * Builds an A4 portrait PDF by drawing one page-sized canvas at a time from the source image.
+ * Pages end at a blank band of rows near the bottom of the content area when there is one (see
+ * pageBreaks.ts), reading only the rows around each break. Each page image spans the paper
+ * width at the source aspect ratio, starting at the top margin and ending at or above the bottom
+ * margin; the last page keeps the A4 box and leaves the area below its rows blank. Does not
+ * allocate a full-height export canvas.
+ */
+export function buildPdfFromDrawable(
+  source: CanvasImageSource,
+  naturalWidth: number,
+  naturalHeight: number,
+  options: { jpegQuality: number; qualityScale?: number; grayscale?: boolean; title?: string },
+): PdfFromDrawableResult {
+  const qualityScale = options.qualityScale ?? 1;
+  const width = Math.max(1, naturalWidth);
+  const height = Math.max(1, naturalHeight);
+  const rows = planPageRows(height, planPdfSlices(width, height).sliceHeightSrc, width, (window) =>
+    readSourceRows(source, width, window),
+  );
+  const budget = planPdfPageCanvases(width, height, qualityScale, rows);
   let pdf: jsPDF | null = null;
+  let coveredRows = 0;
+  const title = options.title ?? '';
+  const pageCount = budget.pages.length;
 
-  for (let pageIndex = 0; pageIndex < plan.pageCount; pageIndex += 1) {
-    const sourceY = pageIndex * plan.sliceHeightSrc;
-    const sliceHeightSrc = Math.min(plan.sliceHeightSrc, source.height - sourceY);
-    const pageHeightPt = Math.max(1, sliceHeightSrc * plan.scale);
-    const sliceCanvas = createSliceCanvas(source, sourceY, sliceHeightSrc);
-    const dataUrl = sliceCanvas.toDataURL('image/jpeg', jpegQuality);
-
-    if (pdf === null) {
-      pdf = new jsPDF({
-        orientation: plan.pageWidthPt >= pageHeightPt ? 'landscape' : 'portrait',
-        unit: 'pt',
-        format: [plan.pageWidthPt, pageHeightPt],
-        compress: true,
+  for (const [index, page] of budget.pages.entries()) {
+    const canvas = document.createElement('canvas');
+    canvas.width = budget.outWidth;
+    canvas.height = Math.max(1, page.outHeight);
+    try {
+      const context = canvas.getContext('2d');
+      if (context === null) {
+        throw i18nError('error.canvas');
+      }
+      context.fillStyle = '#ffffff';
+      context.fillRect(0, 0, canvas.width, canvas.height);
+      context.drawImage(source, 0, page.top, width, page.rows, 0, 0, canvas.width, canvas.height);
+      if (options.grayscale) {
+        applyGrayscale(context, canvas.width, canvas.height);
+      }
+      const dataUrl = canvas.toDataURL('image/jpeg', options.jpegQuality);
+      const imageHeightPt = Math.min(budget.contentHeightPt, page.rows * budget.scale);
+      pdf = addPdfPage(pdf, budget.pageWidthPt, budget.pageHeightPt);
+      drawPdfHeader(pdf, title, index + 1, pageCount, {
+        width: budget.pageWidthPt,
+        height: budget.pageHeightPt,
+        marginY: budget.marginTopPt,
       });
-    } else {
-      pdf.addPage([plan.pageWidthPt, pageHeightPt], plan.pageWidthPt >= pageHeightPt ? 'l' : 'p');
+      pdf.addImage(
+        dataUrl,
+        'JPEG',
+        0,
+        budget.marginTopPt,
+        budget.pageWidthPt,
+        imageHeightPt,
+        undefined,
+        'FAST',
+      );
+      coveredRows += page.outHeight;
+    } finally {
+      canvas.width = 0;
+      canvas.height = 0;
     }
-
-    pdf.addImage(dataUrl, 'JPEG', 0, 0, plan.pageWidthPt, pageHeightPt, undefined, 'FAST');
   }
 
   if (pdf === null) {
     throw i18nError('error.pdfCreate');
   }
 
-  return pdf.output('blob');
+  return {
+    blob: pdf.output('blob'),
+    pageCount: budget.pages.length,
+    coveredRows,
+    peakPagePixels: budget.peakPagePixels,
+    fullExportPixels: budget.fullExportPixels,
+  };
+}
+
+/** Starts the document with a portrait page of the given paper size, or appends one. */
+export function addPdfPage(pdf: jsPDF | null, widthPt: number, heightPt: number): jsPDF {
+  if (pdf === null) {
+    return new jsPDF({
+      orientation: 'portrait',
+      unit: 'pt',
+      format: [widthPt, heightPt],
+      compress: true,
+    });
+  }
+  pdf.addPage([widthPt, heightPt], 'portrait');
+  return pdf;
+}
+
+/** Page-sliced PDF from an already-rendered canvas (no second full-height copy). */
+export function buildPdfFromCanvas(source: HTMLCanvasElement, jpegQuality: number): Blob {
+  return buildPdfFromDrawable(source, source.width, source.height, { jpegQuality }).blob;
 }
 
 async function saveWithFilePicker(blob: Blob, fileName: string, mime: string): Promise<void> {
@@ -179,8 +354,13 @@ async function saveWithFilePicker(blob: Blob, fileName: string, mime: string): P
     ],
   });
   const writable = await handle.createWritable();
-  await writable.write(blob);
-  await writable.close();
+  try {
+    await writable.write(blob);
+    await writable.close();
+  } catch (error) {
+    await writable.abort().catch(() => {});
+    throw error;
+  }
 }
 
 async function saveWithDownloads(
@@ -188,25 +368,29 @@ async function saveWithDownloads(
   fileName: string,
   saveAs: boolean,
   subdir: string,
+  waitForDownload?: (id: number) => Promise<void>,
 ): Promise<void> {
   const objectUrl = URL.createObjectURL(blob);
   try {
-    await browser.downloads.download({
+    const id = await browser.downloads.download({
       url: objectUrl,
       filename: buildDownloadFilename(fileName, subdir),
       saveAs,
       conflictAction: 'uniquify',
     });
+    await waitForDownload?.(id);
   } finally {
-    setTimeout(() => URL.revokeObjectURL(objectUrl), 60_000);
+    if (waitForDownload) URL.revokeObjectURL(objectUrl);
+    else setTimeout(() => URL.revokeObjectURL(objectUrl), 60_000);
   }
 }
 
-async function saveBlob(
+export async function saveBlob(
   blob: Blob,
   fileName: string,
   mime: string,
   prefs: SavePrefs,
+  waitForDownload?: (id: number) => Promise<void>,
 ): Promise<void> {
   if (prefs.destinationMode === 'ask') {
     try {
@@ -216,31 +400,45 @@ async function saveBlob(
       if (error instanceof DOMException && error.name === 'AbortError') {
         throw i18nError('error.saveCancelled');
       }
-      await saveWithDownloads(blob, fileName, true, prefs.downloadsSubdir);
+      await saveWithDownloads(blob, fileName, true, prefs.downloadsSubdir, waitForDownload);
       return;
     }
   }
 
-  await saveWithDownloads(blob, fileName, false, prefs.downloadsSubdir);
+  await saveWithDownloads(blob, fileName, false, prefs.downloadsSubdir, waitForDownload);
 }
 
 export async function exportCapture(
   sourceDataUrl: string,
   options: ExportOptions,
-): Promise<{ byteLength: number }> {
-  const rendered = await renderForExport(sourceDataUrl, options.preset);
-  const jpegQuality = QUALITY_PRESETS[options.preset].jpegQuality;
+): Promise<{ byteLength: number; pdf?: Omit<PdfFromDrawableResult, 'blob'> }> {
   const prefs = options.savePrefs ?? (await loadSavePrefs());
+  const settings = QUALITY_PRESETS[options.preset];
 
   if (options.format === 'pdf') {
-    const blob = buildPdfFromCanvas(rendered.canvas, jpegQuality);
+    const image = await loadHtmlImage(sourceDataUrl);
+    const built = buildPdfFromDrawable(image, image.naturalWidth, image.naturalHeight, {
+      jpegQuality: settings.jpegQuality,
+      qualityScale: settings.scale,
+      grayscale: settings.grayscale,
+      title: options.title ?? '',
+    });
     const name = ensureExtension(options.fileName, 'pdf');
-    await saveBlob(blob, name, 'application/pdf', prefs);
-    return { byteLength: blob.size };
+    await saveBlob(built.blob, name, 'application/pdf', prefs);
+    return {
+      byteLength: built.blob.size,
+      pdf: {
+        pageCount: built.pageCount,
+        coveredRows: built.coveredRows,
+        peakPagePixels: built.peakPagePixels,
+        fullExportPixels: built.fullExportPixels,
+      },
+    };
   }
 
+  const rendered = await renderForExport(sourceDataUrl, options.preset);
   const mime = options.format === 'png' ? 'image/png' : 'image/jpeg';
-  const quality = options.format === 'jpeg' ? jpegQuality : undefined;
+  const quality = options.format === 'jpeg' ? settings.jpegQuality : undefined;
   const blob = await canvasToBlob(rendered.canvas, mime, quality);
   const name = ensureExtension(options.fileName, options.format === 'png' ? 'png' : 'jpg');
   await saveBlob(blob, name, mime, prefs);
